@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://wordy-client.vercel.app/</loc>
+    <loc>https://wordy.brandon.party/</loc>
     <changefreq>monthly</changefreq>
   </url>
-  <url><loc>https://wordy-client.vercel.app/privacy</loc></url>
-  <url><loc>https://wordy-client.vercel.app/terms</loc></url>
+  <url><loc>https://wordy.brandon.party/privacy</loc></url>
+  <url><loc>https://wordy.brandon.party/terms</loc></url>
 </urlset>

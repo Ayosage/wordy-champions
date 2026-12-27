@@ -13,7 +13,7 @@ is finished and live; two items from the post-launch audit are still open, an
 
 | Component | Host | URL | Manage |
 |---|---|---|---|
-| Client | Vercel | https://wordy-client.vercel.app | Project `wordy-client`, team `ayo-b-dev`, root directory `apps/client`, build settings in `apps/client/vercel.json` |
+| Client | Vercel | https://wordy.brandon.party | Project `wordy-client`, team `ayo-b-dev`, root directory `apps/client`, build settings in `apps/client/vercel.json` |
 | Worker | Cloudflare Workers | https://wordy.aexbrandon.workers.dev/healthz | Script `wordy`, config `apps/worker/wrangler.jsonc`, `wrangler` from `apps/worker` |
 | Match state | Durable Objects | | Class `WordyMatch`, binding `MATCH`. No separate database. |
 | CI | GitHub Actions | https://github.com/Ayosage/wordy-champions/actions | `.github/workflows/ci.yml`, `.github/workflows/deploy-worker.yml` |
@@ -162,7 +162,7 @@ A worked example, changing what a round is worth:
 
 Merging to `main` deploys. `deploy-worker.yml` runs `wrangler deploy` with two
 required overrides, `--var APP_VERSION:<short sha>` and
-`--var CLIENT_ORIGIN:https://wordy-client.vercel.app`. Vercel builds the client
+`--var CLIENT_ORIGIN:https://wordy.brandon.party`. Vercel builds the client
 from the same push. Nothing is deployed from a laptop.
 
 Verify with `curl -s https://wordy.aexbrandon.workers.dev/healthz`. It should
