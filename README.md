@@ -96,8 +96,8 @@ Cloudflare and Vercel credentials are only needed to deploy. See Deploy.
 | `pnpm --filter @wordy/rules words` | Regenerates `packages/rules/src/words.ts`. Generated output; never hand-edit that file. | Only when the word lists change |
 | `pnpm --filter worker deploy` | Bare `wrangler deploy`, with none of the `--var` flags production needs | Emergency only. See Deploy. |
 
-Everything above except `pnpm dev`, `test:e2e`, `og` and `words` was run while
-writing this README. `docs/PROJECT.md` records what each one printed.
+Everything above except `test:e2e`, `og` and `words` was run while writing this
+README. `docs/PROJECT.md` records what each one printed.
 
 ## How it works
 
