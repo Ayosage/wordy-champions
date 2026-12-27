@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-08-15",
   "compatibility_flags": ["nodejs_compat"],
-  "vars": { "CLIENT_ORIGIN": "http://localhost:5173", "APP_VERSION": "dev" },
+  "vars": { "CLIENT_ORIGIN": "http://localhost:5173", "HUB_ORIGIN": "http://localhost:5180", "APP_VERSION": "dev" },
   "durable_objects": { "bindings": [{ "name": "MATCH", "class_name": "WordyMatch" }] },
   // Do not add a `deleted_classes` tag here while the MATCH binding exists.
   // Cloudflare validates the whole deploy before applying anything and rejects

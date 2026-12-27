@@ -31,6 +31,23 @@ describe('a Wordy match on the engine', () => {
     expect(seenByB.round!.boards[1]!.guesses).toHaveLength(0)
   })
 
+  it('a player who leaves ends the round for the ones who are done; a lost connection does not', async () => {
+    for (const [code, how] of [['WRL1', 'close'], ['WRL2', 'drop']] as const) {
+      await createRoom(code, 2, 0, { rounds: 2, interludeMs: 10_000 })
+      const a = await Seat.open(code)
+      await a.next('welcome')
+      const b = await Seat.open(code)
+      await b.next('welcome')
+      a.send({ t: 'start' })
+      await a.next('snapshot')
+      for (const word of ['crane', 'slate', 'brick', 'gumbo', 'lymph', 'dwarf']) a.send({ t: 'intent', intent: { type: 'guess', word } })
+      await wait(60)
+      b[how]()
+      await wait(60)
+      expect(view(a.latestSnapshot()!).phase).toBe(how === 'close' ? 'interlude' : 'round')
+    }
+  })
+
   it('the round cap fails unfinished boards and, on the last round, ends the match', async () => {
     await createRoom('WRD2', 2, 0, { roundMs: 30 })
     const stub = env.MATCH.getByName('WRD2')
@@ -102,5 +119,28 @@ describe('a Wordy match on the engine', () => {
     )
     expect(res.status).toBe(422)
     expect((await SELF.fetch('https://x/healthz')).status).toBe(200)
+  })
+
+  it('a guess that arrives twice uses one row', async () => {
+    await createRoom('WRDX', 2, 0)
+    const a = await Seat.open('WRDX')
+    await a.next('welcome')
+    const b = await Seat.open('WRDX')
+    await b.next('welcome')
+    a.send({ t: 'start' })
+    expect(view(await a.next('snapshot'))).toHaveProperty('now')
+    const guess = { t: 'intent', intent: { type: 'guess', word: 'crane', round: 0, n: 0 } }
+    a.send(guess)
+    a.send(guess)
+    expect(view(await a.next('snapshot')).round!.boards[0]!.guesses).toHaveLength(1)
+    expect((await a.next('error')).code).toBe('STALE')
+  })
+
+  it('refuses bots added later to a room made without them', async () => {
+    await createRoom('WRDY', 4, 0)
+    const a = await Seat.open('WRDY')
+    await a.next('welcome')
+    a.send({ t: 'configure', players: 4, bots: 3 })
+    expect((await a.next('error')).code).toBe('BAD_CONFIG')
   })
 })

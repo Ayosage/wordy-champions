@@ -16,6 +16,9 @@ export interface BoardGuess {
  */
 export function Board({ guesses, draft, marksOnly, shake }: { guesses: BoardGuess[]; draft: string; marksOnly: boolean; shake: number }) {
   const atMount = useRef(guesses.length)
+  // a refusal shakes the row it happened on, once per refusal, and never the row after it
+  const refused = useRef({ shake, row: -1 })
+  if (refused.current.shake !== shake) refused.current = { shake, row: guesses.length }
   const rows: { letters: string[]; marks: (Mark | null)[]; current: boolean; reveal: boolean; win: boolean }[] = []
   for (const [r, g] of guesses.entries()) {
     const reveal = !marksOnly && r >= atMount.current
@@ -32,7 +35,7 @@ export function Board({ guesses, draft, marksOnly, shake }: { guesses: BoardGues
   return (
     <div className="board" role="grid" aria-label={marksOnly ? 'Board' : 'Your guesses'}>
       {rows.map((row, r) => (
-        <div key={r} role="row" className={`row${row.current && shake ? ' shake' : ''}${row.win ? ' win' : ''}`} data-shake={row.current ? shake : undefined}>
+        <div key={row.current ? `current-${shake}` : r} role="row" className={`row${row.current && refused.current.row === r ? ' shake' : ''}${row.win ? ' win' : ''}`} data-shake={row.current ? shake : undefined}>
           {row.letters.map((letter, c) => {
             const m = row.marks[c]
             const mark = m ?? (row.current && letter ? 'cur' : 'empty')

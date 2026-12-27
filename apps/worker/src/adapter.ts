@@ -8,19 +8,24 @@ import {
   expireEvents,
   guessEvents,
   placements,
+  playerLeft,
+  playerReturned,
   solverGuess,
   viewFor,
   type WordyEvent,
   type WordyState,
-  type WordyView,
+  type WordyView as RulesView,
 } from '@wordy/rules'
 
-export type WordyIntent = { type: 'guess'; word: string }
+/** `round` and `n` say which row the guess was typed for, so a copy that arrives twice cannot use a second row. */
+export type WordyIntent = { type: 'guess'; word: string; round?: number; n?: number }
+
+export type WordyView = RulesView & { now: number }
 
 export const wordyAdapter: GameAdapter<WordyState, WordyIntent, WordyView, WordyEvent> = {
   slug: 'wordy',
   players: { min: 2, max: 8 },
-  intentSchema: z.object({ type: z.literal('guess'), word: z.string().min(1).max(16) }).strict(),
+  intentSchema: z.object({ type: z.literal('guess'), word: z.string().min(1).max(16), round: z.number().int().optional(), n: z.number().int().optional() }).strict(),
   create(opts, rng) {
     const knobs = {
       ...(typeof opts.rounds === 'number' ? { rounds: opts.rounds } : {}),
@@ -29,8 +34,20 @@ export const wordyAdapter: GameAdapter<WordyState, WordyIntent, WordyView, Wordy
     }
     return createMatch(opts.playerCount, opts.seed, opts.now, rng, knobs)
   },
-  apply: (state, intent, _rng, now) => applyGuess(state, intent.player, intent.word, now),
-  view: viewFor,
+  apply(state, intent, _rng, now) {
+    const stale =
+      (intent.round !== undefined && intent.round !== state.round?.index) ||
+      (intent.n !== undefined && intent.n !== state.round?.boards[intent.player]?.guesses.length)
+    if (stale) return { code: 'STALE', message: 'That guess was already counted.' }
+    return applyGuess(state, intent.player, intent.word, now)
+  },
+  left(state, seat, now) {
+    const next = playerLeft(state, seat, now)
+    return { state: next, events: expireEvents(state, next) }
+  },
+  returned: playerReturned,
+  // the server's clock travels with the view: a player's own clock can be minutes out
+  view: (state, seat) => ({ ...viewFor(state, seat), now: Date.now() }),
   events: (before, intent, after) => guessEvents(before, after, intent.player),
   redactEvent: (e) => e,
   drive(state, seat, kind, rng, memory) {

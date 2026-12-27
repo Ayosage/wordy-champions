@@ -8,7 +8,7 @@ export function inviteLink(origin: string, code: string): string {
   return `${origin}/?join=${code}`
 }
 
-/** Humans the room needs before it starts by itself. */
+/** Seats at the table meant for people. */
 export function humanTarget(targetPlayers: number | null, botCount: number): number {
   return Math.max(0, (targetPlayers ?? 0) - botCount)
 }
@@ -33,14 +33,24 @@ export type StartPlan =
 export function startPlan(input: {
   isHost: boolean
   seated: number
+  /** How many of the seated are connected right now; everyone, unless given. */
+  present?: number
   targetPlayers: number | null
   botCount: number
 }): StartPlan {
-  const { isHost, seated, targetPlayers, botCount } = input
+  const { isHost, seated, present = seated, targetPlayers, botCount } = input
   if (!isHost || targetPlayers === null) return { kind: 'hidden' }
   if (botCount > 0) return { kind: 'ready', fill: Math.max(0, targetPlayers - seated) }
-  if (seated < MIN_HUMANS) return { kind: 'wait', need: MIN_HUMANS - seated }
+  if (present < MIN_HUMANS) return { kind: 'wait', need: MIN_HUMANS - present }
   return { kind: 'ready', fill: 0 }
+}
+
+/**
+ * How many will actually play if the host starts now: the people here, plus
+ * every empty seat when the room was made with bots.
+ */
+export function startCount(seated: number, start: StartPlan): number {
+  return start.kind === 'ready' ? seated + start.fill : seated
 }
 
 /** Most bots a table can hold: one seat stays for the host and one for each person already here. */

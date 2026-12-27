@@ -41,4 +41,16 @@ describe('Board', () => {
     expect((revealed[2] as HTMLElement).style.getPropertyValue('--i')).toBe('2')
     expect(host.querySelectorAll('.row.win')).toHaveLength(1)
   })
+  it('shakes the refused row once per refusal, never the row after it', () => {
+    const g = { word: 'crane', marks: ['miss', 'near', 'miss', 'ok', 'miss'] as ('miss' | 'near' | 'ok')[] }
+    const { host, root } = mount(<Board guesses={[]} draft="zzzzz" marksOnly={false} shake={0} />)
+    expect(host.querySelectorAll('.shake')).toHaveLength(0)
+    act(() => root.render(<Board guesses={[]} draft="zzzzz" marksOnly={false} shake={1} />))
+    const first = host.querySelector('.shake')
+    expect(first).not.toBeNull()
+    act(() => root.render(<Board guesses={[]} draft="zzzzz" marksOnly={false} shake={2} />))
+    expect(host.querySelector('.shake')).not.toBe(first)
+    act(() => root.render(<Board guesses={[g]} draft="" marksOnly={false} shake={2} />))
+    expect(host.querySelectorAll('.shake')).toHaveLength(0)
+  })
 })

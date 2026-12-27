@@ -4,4 +4,6 @@
     <loc>https://wordy-client.vercel.app/</loc>
     <changefreq>monthly</changefreq>
   </url>
+  <url><loc>https://wordy-client.vercel.app/privacy</loc></url>
+  <url><loc>https://wordy-client.vercel.app/terms</loc></url>
 </urlset>
