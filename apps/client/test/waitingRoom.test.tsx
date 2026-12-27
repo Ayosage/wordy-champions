@@ -54,7 +54,7 @@ describe('WaitingRoom', () => {
     expect(html).toContain('QRTZ')
     expect(html).toContain('data-testid="copy-code"')
     expect(html).toContain('data-testid="copy-link"')
-    expect(html).toContain('Brandon (you)')
+    expect(html).toMatch(/Brandon<.*? \(you\)</)
     expect(html).toContain('Player 2')
     expect(html).toContain('data-testid="leave-match"')
     expect(html).toContain('Waiting for players (2/4)')

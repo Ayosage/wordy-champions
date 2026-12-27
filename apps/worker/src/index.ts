@@ -1,10 +1,13 @@
 import { matchFetch, type MatchEnv } from '@ayosage/match-core/worker'
 import { bodyTooLarge, capBody, clientIp, throttle, type Limiters } from './guards'
+import { allowHub, isLauncher } from './hub'
 import type { WordyMatch } from './match'
 export { WordyMatch } from './match'
 
 export interface Env extends MatchEnv, Limiters {
   MATCH: DurableObjectNamespace<WordyMatch>
+  /** The games hub's origin, the one other page allowed to open and look up rooms. */
+  HUB_ORIGIN?: string
 }
 
 const CODE_ROUTE = /^\/matches\/[A-Z0-9]{1,12}(\/ws)?$/
@@ -36,7 +39,7 @@ async function guard(request: Request, env: Env): Promise<Guarded> {
     const capped = await capBody(request)
     return capped === null ? { refused: bodyTooLarge() } : { request: capped }
   }
-  if (request.method === 'GET' && CODE_ROUTE.test(url.pathname)) {
+  if (request.method === 'GET' && CODE_ROUTE.test(url.pathname) && !isLauncher(request, env.LAUNCH_TOKEN)) {
     const refused = await throttle(env.LOOKUP_LIMIT, `lookup:${clientIp(request)}`)
     if (refused) return { refused }
   }
@@ -46,7 +49,7 @@ async function guard(request: Request, env: Env): Promise<Guarded> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const checked = await guard(request, env)
-    if (checked.refused) return cors(env, checked.refused)
-    return matchFetch(checked.request, env, { botsRequireTestKnobs: true })
+    const res = checked.refused ? cors(env, checked.refused) : await matchFetch(checked.request, env, { botsRequireTestKnobs: true })
+    return allowHub(request, env.HUB_ORIGIN, res)
   },
 } satisfies ExportedHandler<Env>

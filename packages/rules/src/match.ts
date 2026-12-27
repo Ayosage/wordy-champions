@@ -62,7 +62,10 @@ export interface WordyState {
   /** The same boards raw, so events for the guess that ended a round can still read them. */
   lastBoardsRaw: Record<number, Board> | null
   answers: string[]
+  /** null while playing, and for a match where nobody scored */
   winner: number | null
+  /** Seats whose player pressed Leave. Rooms made before this rule have none. */
+  gone?: readonly number[]
 }
 export interface WordyKnobs {
   rounds?: number
@@ -107,9 +110,9 @@ function pickAnswers(count: number, rng: Rng): string[] {
   return chosen
 }
 
-function emptyBoards(players: number): Record<number, Board> {
+function emptyBoards(players: number, gone: readonly number[]): Record<number, Board> {
   const out: Record<number, Board> = {}
-  for (let s = 0; s < players; s++) out[s] = { guesses: [], solvedAt: null, failed: false }
+  for (let s = 0; s < players; s++) out[s] = { guesses: [], solvedAt: null, failed: gone.includes(s) }
   return out
 }
 
@@ -118,7 +121,7 @@ function startRound(state: WordyState, index: number, now: number): WordyState {
     ...state,
     phase: 'round',
     interludeUntil: null,
-    round: { index, answer: state.answers[index]!, startedAt: now, endsAt: now + state.roundMs, boards: emptyBoards(state.players) },
+    round: { index, answer: state.answers[index]!, startedAt: now, endsAt: now + state.roundMs, boards: emptyBoards(state.players, state.gone ?? []) },
   }
 }
 
@@ -152,6 +155,7 @@ function boardDone(b: Board): boolean {
 /** A player's guess. Returns the next state, or a rule error the object sends back to that seat. */
 export function applyGuess(state: WordyState, seat: number, raw: string, now: number): WordyState | { code: string; message: string } {
   if (state.phase !== 'round' || !state.round) return { code: 'NOT_IN_ROUND', message: 'No round is running right now.' }
+  if (now >= state.round.endsAt) return { code: 'NOT_IN_ROUND', message: 'Time is up for this round.' }
   const board = state.round.boards[seat]
   if (!board) return { code: 'NO_SEAT', message: 'You have no board in this match.' }
   if (boardDone(board)) return { code: 'BOARD_DONE', message: 'Your board is finished for this round.' }
@@ -167,6 +171,23 @@ export function applyGuess(state: WordyState, seat: number, raw: string, now: nu
   return everyoneDone ? endRound(withGuess, now) : withGuess
 }
 
+/** Someone left for good: their board fails now and in later rounds, so nobody waits for it. */
+export function playerLeft(state: WordyState, seat: number, now: number): WordyState {
+  const gone = [...new Set([...(state.gone ?? []), seat])]
+  const next = { ...state, gone }
+  const board = state.round?.boards[seat]
+  if (!state.round || !board || boardDone(board)) return next
+  const boards = { ...state.round.boards, [seat]: { ...board, failed: true } }
+  const waiting = { ...next, round: { ...state.round, boards } }
+  // with nobody left the clock runs on, so the match is still there if someone comes back
+  return gone.length < state.players && Object.values(boards).every(boardDone) ? endRound(waiting, now) : waiting
+}
+
+/** They came back: they are in again from the next round. */
+export function playerReturned(state: WordyState, seat: number): WordyState {
+  return state.gone?.includes(seat) ? { ...state, gone: state.gone.filter((s) => s !== seat) } : state
+}
+
 function viewBoard(b: Board, reveal: boolean, startedAt: number): ViewBoard {
   return {
     guesses: b.guesses.map((g) => ({ word: reveal ? g.word : null, marks: g.marks })),
@@ -176,7 +197,8 @@ function viewBoard(b: Board, reveal: boolean, startedAt: number): ViewBoard {
   }
 }
 
-function decideWinner(totals: Record<number, Totals>): number {
+function decideWinner(totals: Record<number, Totals>): number | null {
+  if (Object.values(totals).every((t) => t.points === 0)) return null
   const seats = Object.keys(totals).map(Number)
   seats.sort((a, b) => {
     const A = totals[a]!
@@ -285,7 +307,7 @@ export function guessEvents(before: WordyState, after: WordyState, seat: number)
   return [...out, ...roundEvents(before, after)]
 }
 
-/** Events for a deadline passing. */
+/** Events for a deadline passing, or for someone leaving. */
 export function expireEvents(before: WordyState, after: WordyState): WordyEvent[] {
   return roundEvents(before, after)
 }
@@ -297,11 +319,12 @@ export function placements(state: WordyState): { seat: number; placement: number
     const B = state.totals[b]!
     return B.points - A.points || A.guesses - B.guesses || (A.lastSolveAt ?? Infinity) - (B.lastSolveAt ?? Infinity) || a - b
   })
+  const draw = state.phase === 'ended' && state.winner === null
   return seats.map((seat, i) => {
     const t = state.totals[seat]!
     return {
       seat,
-      placement: i + 1,
+      placement: draw ? 1 : i + 1,
       winner: state.winner === seat,
       stats: { points: t.points, solves: t.solves, guesses: t.guesses, avgGuesses: t.solves ? Math.round((t.guesses / t.solves) * 10) / 10 : null },
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyGuess, createMatch, deadline, endRound, expire, placements, viewFor, type WordyState } from '../src/match'
+import { applyGuess, createMatch, deadline, endRound, expire, placements, playerLeft, playerReturned, viewFor, type WordyState } from '../src/match'
 import { ANSWERS } from '../src/words'
 
 const rng = (seed: number) => {
@@ -29,6 +29,10 @@ describe('createMatch', () => {
 })
 
 describe('applyGuess', () => {
+  it('refuses a guess after the round clock ran out', () => {
+    const s = fresh()
+    expect(applyGuess(s, 0, answerOf(s), s.round!.endsAt)).toMatchObject({ code: 'NOT_IN_ROUND' })
+  })
   it('refuses words outside the dictionary, wrong lengths, and guesses after a board is done', () => {
     const s = fresh()
     expect(applyGuess(s, 0, 'zzzzz', T0 + 1)).toMatchObject({ code: 'NOT_A_WORD' })
@@ -119,5 +123,53 @@ describe('viewFor', () => {
     expect(after.roundsPlayed).toBe(1)
     expect(after.lastRound!.answer).toBe(a)
     expect(after.lastRound!.boards[1]!.guesses[0]!.word).toBe(a)
+  })
+})
+
+describe('a player who leaves for good', () => {
+  it('fails their board, so the round ends when the others are done', () => {
+    let s = fresh(3)
+    const a = answerOf(s)
+    s = applyGuess(s, 0, a, T0 + 5) as WordyState
+    s = playerLeft(s, 2, T0 + 6)
+    expect(s.phase).toBe('round')
+    expect(s.round!.boards[2]).toMatchObject({ failed: true })
+    s = applyGuess(s, 1, a, T0 + 7) as WordyState
+    expect(s.phase).toBe('interlude')
+  })
+  it('ends the round at once when they were the last one still guessing', () => {
+    let s = fresh(2)
+    s = applyGuess(s, 0, answerOf(s), T0 + 5) as WordyState
+    expect(playerLeft(s, 1, T0 + 6).phase).toBe('interlude')
+  })
+  it('keeps a board they already solved, and sits out the rounds after', () => {
+    let s = fresh(2)
+    s = applyGuess(s, 1, answerOf(s), T0 + 5) as WordyState
+    s = playerLeft(s, 1, T0 + 6)
+    expect(s.round!.boards[1]).toMatchObject({ failed: false, solvedAt: T0 + 5 })
+    s = applyGuess(s, 0, answerOf(s), T0 + 7) as WordyState
+    s = expire(s, T0 + 200, rng(1))
+    expect(s.round!.boards[1]!.failed).toBe(true)
+    expect(applyGuess(s, 0, answerOf(s), T0 + 210)).toMatchObject({ phase: 'ended', winner: 0 })
+  })
+  it('plays again from the next round if they come back', () => {
+    let s = playerLeft(fresh(2), 1, T0 + 6)
+    s = playerReturned(s, 1)
+    expect(s.round!.boards[1]!.failed).toBe(true)
+    s = expire(expire(s, T0 + 1000, rng(1)), T0 + 1200, rng(1))
+    expect(s.round!.boards[1]!.failed).toBe(false)
+  })
+  it('does not race through the match when everyone has left', () => {
+    const s = playerLeft(playerLeft(fresh(2), 0, T0 + 5), 1, T0 + 6)
+    expect(s.phase).toBe('round')
+  })
+})
+
+describe('a match where nobody scores', () => {
+  it('is a draw', () => {
+    const s = expire(fresh(2, { rounds: 1 }), T0 + 1000, rng(1))
+    expect(s.phase).toBe('ended')
+    expect(s.winner).toBeNull()
+    expect(placements(s).map((p) => [p.placement, p.winner])).toEqual([[1, false], [1, false]])
   })
 })

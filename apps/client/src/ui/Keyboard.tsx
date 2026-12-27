@@ -1,5 +1,6 @@
 import type { Mark } from '@wordy/rules'
 
+const STATE: Record<Mark, string> = { ok: ', correct', near: ', in the word', miss: ', not in the word' }
 const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
 
 export function Keyboard({ states, onKey }: { states: Record<string, Mark>; onKey: (key: string) => void }) {
@@ -11,7 +12,7 @@ export function Keyboard({ states, onKey }: { states: Record<string, Mark>; onKe
             <button type="button" className="key wide unused" data-key="Enter" data-state="unused" onClick={() => onKey('Enter')}>enter</button>
           )}
           {row.split('').map((c) => (
-            <button key={c} type="button" className={`key ${states[c] ?? 'unused'}`} data-key={c} data-state={states[c] ?? 'unused'} onClick={() => onKey(c)} aria-label={c.toUpperCase()}>
+            <button key={c} type="button" className={`key ${states[c] ?? 'unused'}`} data-key={c} data-state={states[c] ?? 'unused'} onClick={() => onKey(c)} aria-label={c.toUpperCase() + (states[c] ? STATE[states[c]] : '')}>
               {c}
             </button>
           ))}

@@ -84,6 +84,11 @@ export class Seat {
     return last
   }
 
+  /** A lost connection or a closed tab: not a deliberate leave. */
+  drop(): void {
+    this.ws.close(1001, 'going away')
+  }
+
   close(): void {
     this.ws.close(1000, 'bye')
   }

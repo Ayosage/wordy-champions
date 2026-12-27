@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { solveTime, standings } from '../src/ui/scoreboardLogic'
+import { leaderSeat, solveTime, standings } from '../src/ui/scoreboardLogic'
 
 describe('standings', () => {
   it('sorts by points, then fewer guesses, and names seats', () => {
@@ -18,5 +18,14 @@ describe('solveTime', () => {
     expect(solveTime(4100)).toBe('0:04')
     expect(solveTime(61_400)).toBe('1:01')
     expect(solveTime(null)).toBe('failed')
+  })
+})
+
+describe('leaderSeat', () => {
+  const t = (points: number) => ({ points, guesses: 3, solves: 1, lastSolveAt: 1 })
+  it('is the seat with the most points', () => expect(leaderSeat({ 0: t(4), 1: t(9) })).toBe(1))
+  it('is nobody before anyone scores, or on a tie', () => {
+    expect(leaderSeat({ 0: t(0), 1: t(0) })).toBeNull()
+    expect(leaderSeat({ 0: t(8), 1: t(8) })).toBeNull()
   })
 })

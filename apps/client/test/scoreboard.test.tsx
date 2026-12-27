@@ -32,7 +32,7 @@ describe('Scoreboard', () => {
     })
     const html = render(<Scoreboard />)
     expect(html).toContain('BLUNT')
-    expect(html).toContain('6 + 2')
+    expect(html).toContain('+8 this round')
     expect(html).toContain('Round 1')
     expect(html).toContain('Ayo')
     expect(html).toContain('data-testid="countdown"')
@@ -52,5 +52,20 @@ describe('Scoreboard', () => {
     expect(html).toContain('Ayo</span> wins')
     expect(html).toContain('data-testid="back-to-lobby"')
     expect(html).toContain('data-testid="final-standings"')
+  })
+  it('at the end with nobody scoring: a draw, not a win for the first seat', () => {
+    const s = useWordyStore.getState()
+    s.reset()
+    s.setSeat(1)
+    s.setLobby(['seat-0', 'seat-1'], [true, true], 2, 0, ['Ayo', 'Fay'])
+    const none = { points: 0, guesses: 6, solves: 0, lastSolveAt: null }
+    s.ingestSnapshot(9, {
+      you: 1, players: 2, rounds: 1, roundsPlayed: 1, phase: 'ended', round: null, interludeUntil: null, winner: null,
+      lastRound: { answer: 'blunt', scores: {}, boards: {} }, totals: { 0: none, 1: none },
+    })
+    const html = render(<Scoreboard />)
+    expect(html).toContain('draw')
+    expect(html).not.toContain('wins</h1>')
+    expect(html).toContain('data-testid="back-to-lobby"')
   })
 })

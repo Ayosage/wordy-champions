@@ -1,7 +1,6 @@
 import type { ClientEnvelope, ServerEnvelope } from '@ayosage/match-core/envelope'
 import { MatchSocket, httpOrigin, wsUrl } from '@ayosage/match-core/client'
-import type { WordyView } from '@wordy/rules'
-import { useWordyStore } from '../store'
+import { useWordyStore, type WordyView } from '../store'
 import { tokenStorage } from './tokenStorage'
 
 /** The Worker's origin. http(s) for the create/lookup calls; the socket url is derived from it. */
@@ -12,6 +11,8 @@ type Hello = Extract<ClientEnvelope, { t: 'hello' }>
 
 let socket: MatchSocket | null = null
 let currentCode: string | null = null
+/** Bumped by every create, join and leave, so a background reconnect knows it has been overtaken. */
+let attemptId = 0
 
 /** The object refused to seat us; `code` is the protocol error code. */
 class JoinRefused extends Error {
@@ -37,6 +38,7 @@ function numberParam(name: string): number | undefined {
 
 /** Test knobs ride in the create body; the Worker ignores them unless TEST_KNOBS=1. */
 export async function createWordyMatch(players: number, bots: number): Promise<void> {
+  attemptId++
   useWordyStore.getState().setStatus('connecting')
   const knobs: Record<string, number> = {}
   for (const k of ['seed', 'rounds', 'roundMs', 'interludeMs'] as const) {
@@ -68,6 +70,26 @@ export function launchJoinCode(search: string): string | null {
   return /^[A-Z0-9]{1,12}$/.test(raw) ? raw : null
 }
 
+/** Longest name the server takes, in UTF-16 units; one emoji can be eleven of them. */
+const MAX_NAME_UNITS = 64
+const MAX_NAME_CHARS = 20
+
+/** ?name= from a join link: who to show at the table. Cut by whole characters, so an emoji is never split. */
+export function launchName(search: string): string | undefined {
+  const raw = new URLSearchParams(search).get('name') ?? ''
+  // control and text-direction characters could garble the other names on the table
+  const clean = raw.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, '').trim()
+  let name = ''
+  let count = 0
+  for (const { segment } of new Intl.Segmenter().segment(clean)) {
+    if (count === MAX_NAME_CHARS || name.length + segment.length > MAX_NAME_UNITS) break
+    name += segment
+    count++
+  }
+  // a name of nothing but invisible characters would leave a blank seat
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) ? name.trim() : undefined
+}
+
 /** One sentence for the lobby's error line. */
 export function describeJoinError(e: unknown): string {
   const err = e as { code?: unknown; message?: unknown } | null
@@ -75,6 +97,7 @@ export function describeJoinError(e: unknown): string {
   const message = typeof err?.message === 'string' ? err.message : ''
   if (code === 'FULL') return 'That match is full.'
   if (code === 'NOT_WAITING') return 'That match has already started.'
+  if (code === 'BUSY') return 'Too many tries. Wait a minute and try again.'
   if (code === 'CREATE_FAILED') return `Could not create the match: ${message}`
   if (code === 'NOT_FOUND' || /not found|no such match/i.test(message)) {
     return 'No match with that code. Check the four letters and try again.'
@@ -86,14 +109,27 @@ export function describeJoinError(e: unknown): string {
 export const DEAD_LINK_MESSAGE = 'That match has ended or the link has expired.'
 
 export async function joinWordyMatch(code: string): Promise<void> {
+  attemptId++
   useWordyStore.getState().setStatus('connecting')
   const c = code.toUpperCase()
   // The personal Steward link carries ?seat=<token>; App strips the query right after calling us, so read it now.
   const seatToken = param('seat')
+  const displayName = launchName(typeof window === 'undefined' ? '' : window.location.search)
   const probe = await fetch(`${HTTP}/matches/${c}`)
   if (probe.status === 404) throw new JoinRefused('NOT_FOUND', 'no such match (404)')
+  if (probe.status === 429) throw new JoinRefused('BUSY', 'too many tries')
   if (!probe.ok) throw new Error(`lobby lookup failed (${probe.status})`)
-  await enterRoom(c, { t: 'hello', ...(seatToken ? { seatToken } : {}) })
+  // this tab may already hold a seat here: take it back rather than sitting down twice
+  const saved = seatToken ? null : tokenStorage.getFor(c)
+  if (saved) {
+    try {
+      return await enterRoom(c, { t: 'hello', token: saved })
+    } catch (e) {
+      if (!(e instanceof JoinRefused) || e.code !== 'BAD_TOKEN') throw e
+      tokenStorage.clearFor(c)
+    }
+  }
+  await enterRoom(c, { t: 'hello', ...(seatToken ? { seatToken } : {}), ...(displayName ? { displayName } : {}) })
 }
 
 export interface ReconnectOptions {
@@ -101,29 +137,69 @@ export interface ReconnectOptions {
   delayMs?: number
 }
 
-/** Try to resume via a persisted token for any known room. Clears it if dead. */
-export async function reconnectWordy({ attempts = 6, delayMs = 400 }: ReconnectOptions = {}): Promise<boolean> {
+/** A match this browser still holds a seat in. */
+export function hasSavedMatch(): boolean {
+  return tokenStorage.getAny() !== null
+}
+
+/**
+ * Resume via a persisted token. The server holds a seat for ten minutes, so
+ * the retries cover that; the token is only thrown away when the server says
+ * the room or the seat is gone, never because the network was down.
+ */
+export async function reconnectWordy({ attempts = 65, delayMs = 400 }: ReconnectOptions = {}): Promise<boolean> {
   const saved = tokenStorage.getAny()
   if (!saved) return false
+  const mine = ++attemptId
   useWordyStore.getState().setStatus('reconnecting')
   let delay = delayMs
   for (let attempt = 1; ; attempt++) {
     try {
-      await enterRoom(saved.roomId, { t: 'hello', token: saved.token }, true)
+      // the socket cannot tell a missing room from a missing network, so ask first
+      const probe = await fetch(`${HTTP}/matches/${saved.roomId}`)
+      if (mine !== attemptId) return false
+      if (probe.status === 404) throw new JoinRefused('NOT_FOUND', 'no such match (404)')
+      if (!probe.ok) throw new Error(`lobby lookup failed (${probe.status})`)
+      const { phase } = (await probe.json()) as { phase?: string }
+      try {
+        await enterRoom(saved.roomId, { t: 'hello', token: saved.token }, mine)
+      } catch (e) {
+        // away too long and the seat was given up, but the room is still filling: sit down again
+        if (!(e instanceof JoinRefused) || e.code !== 'BAD_TOKEN' || phase !== 'waiting' || mine !== attemptId) throw e
+        await enterRoom(saved.roomId, { t: 'hello' }, mine)
+      }
       return true
     } catch (e) {
-      if (e instanceof JoinRefused || attempt >= attempts) break
+      if (mine !== attemptId) return false
+      if (e instanceof JoinRefused) {
+        tokenStorage.clearFor(saved.roomId)
+        break
+      }
+      if (attempt >= attempts) break
       await new Promise((resolve) => setTimeout(resolve, delay))
-      delay = Math.min(5000, delay * 2)
+      if (mine !== attemptId) return false
+      delay = Math.min(10_000, delay * 2)
     }
   }
-  tokenStorage.clearFor(saved.roomId)
-  useWordyStore.getState().setStatus('idle')
+  useWordyStore.getState().reset()
   return false
 }
 
+/** Reconnect, and say what happened when it does not work. */
+export async function rejoinMatch(): Promise<void> {
+  const store = () => useWordyStore.getState()
+  if ((await reconnectWordy()) || store().status !== 'idle') return
+  store().setToast(hasSavedMatch() ? 'The connection to your match was lost.' : 'That match has ended.')
+  store().setStatus('error')
+}
+
 export function sendGuess(word: string): void {
-  socket?.send({ t: 'intent', intent: { type: 'guess', word } })
+  const { view, seat, sending, setSending } = useWordyStore.getState()
+  if (sending) return
+  const n = seat === null ? undefined : view?.round?.boards[seat]?.guesses.length
+  setSending(true)
+  // `now` marks a server that knows these fields; an older one refuses a guess that carries them
+  socket?.send({ t: 'intent', intent: { type: 'guess', word, ...(view?.round && n !== undefined && view.now !== undefined ? { round: view.round.index, n } : {}) } })
 }
 
 /** Host only, while waiting: resize the table. */
@@ -137,6 +213,9 @@ export function startMatch(): void {
 }
 
 export function leaveMatch(): void {
+  attemptId++
+  const saved = useWordyStore.getState().status === 'reconnecting' ? tokenStorage.getAny() : null
+  if (saved) tokenStorage.clearFor(saved.roomId)
   if (currentCode) tokenStorage.clearFor(currentCode)
   socket?.close()
   socket = null
@@ -144,7 +223,7 @@ export function leaveMatch(): void {
   useWordyStore.getState().reset()
 }
 
-async function enterRoom(code: string, hello: Hello, isReconnect = false): Promise<void> {
+async function enterRoom(code: string, hello: Hello, reconnectId?: number): Promise<void> {
   const s = new MatchSocket()
   const store = () => useWordyStore.getState()
   let welcomed = false
@@ -152,11 +231,13 @@ async function enterRoom(code: string, hello: Hello, isReconnect = false): Promi
     s.onMessage((m) => {
       if (welcomed) return
       if (m.t === 'welcome') {
+        // overtaken while dialling: the player has moved on
+        if (reconnectId !== undefined && reconnectId !== attemptId) return reject(new Error('superseded'))
         welcomed = true
         tokenStorage.setFor(code, m.token)
         store().setJoined(code)
         store().setSeat(m.seat)
-        if (isReconnect) store().setStatus('reconnecting')
+        if (reconnectId !== undefined) store().setStatus('reconnecting')
         resolve()
       } else if (m.t === 'error') {
         reject(new JoinRefused(m.code, m.message))
@@ -173,12 +254,7 @@ async function enterRoom(code: string, hello: Hello, isReconnect = false): Promi
   s.onClose(() => {
     if (socket !== s) return
     if (store().status === 'ended' || store().status === 'idle') return
-    void reconnectWordy().then((ok) => {
-      if (!ok) {
-        store().setToast('Connection to the match was lost.')
-        store().setStatus('error')
-      }
-    })
+    void rejoinMatch()
   })
   try {
     await s.connect(wsUrl(SERVER_ORIGIN, code), hello)
@@ -204,7 +280,9 @@ function handleMessage(m: ServerEnvelope): void {
       store.ingestSnapshot(m.seq, m.view as WordyView)
       break
     case 'error':
-      store.ruleError(m.message)
+      // a double tap: the first copy counted, so there is nothing to tell the player
+      if (m.code === 'STALE') store.setSending(false)
+      else store.ruleError(m.message)
       break
     case 'ended':
       if (currentCode) tokenStorage.clearFor(currentCode)

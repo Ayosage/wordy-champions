@@ -1,45 +1,39 @@
-@font-face { font-family: 'Big Shoulders Display'; font-weight: 700; font-display: swap; src: url('/fonts/BigShouldersDisplay-700.woff2') format('woff2'); }
-@font-face { font-family: 'Big Shoulders Display'; font-weight: 900; font-display: swap; src: url('/fonts/BigShouldersDisplay-900.woff2') format('woff2'); }
-@font-face { font-family: 'Rubik'; font-weight: 400; font-display: swap; src: url('/fonts/Rubik-400.woff2') format('woff2'); }
-@font-face { font-family: 'Rubik'; font-weight: 500; font-display: swap; src: url('/fonts/Rubik-500.woff2') format('woff2'); }
-@font-face { font-family: 'Rubik'; font-weight: 700; font-display: swap; src: url('/fonts/Rubik-700.woff2') format('woff2'); }
-@font-face { font-family: 'Libre Franklin'; font-weight: 700; font-display: swap; src: url('/fonts/LibreFranklin-700.woff2') format('woff2'); }
+@font-face { font-family: 'Bowlby One'; font-weight: 400; font-display: swap; src: url('/fonts/BowlbyOne-400.woff2') format('woff2'); }
+@font-face { font-family: 'Rubik'; font-weight: 400 700; font-display: swap; src: url('/fonts/Rubik.woff2') format('woff2'); }
 
+/* Game show: a blue stage under light beams, red podiums, gold for whoever leads. */
 :root {
-  --ground: #0B1020;
-  --surface: #141A2E;
-  /* every hairline is a component boundary here (an empty tile is nothing but its edge), so it clears WCAG 1.4.11's 3:1 against both grounds */
-  --hair: #5466A0;
-  --text: #F2F4FA;
-  --muted: #9AA3BF;
-  --accent: #FF6B4A;
-  --on-accent: #1A0B07;
-  --ok: #2FA95F;
-  --on-ok: #07140B;
-  --near: #D9A400;
-  --on-near: #1A1400;
-  --miss: #3A4160;
-  --key: #2B3455;
-  --key-hover: #38426A;
-  /* a key that has been tried and missed sinks to the ground so the live keys stand out */
-  --key-miss: #12172A;
-  --on-key-miss: #7C86A3;
-  --display: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
+  --stage: #17407A;
+  --beam: #1F5296;
+  --well: #0F2D59;
+  --shade: #081A36;
+  --red: #C93224;
+  --red-deep: #9E2217;
+  --gold: #FFC33A;
+  --gold-hi: #FFD166;
+  --on-gold: #2A1C00;
+  --cream: #FFF6E0;
+  --ink: #14264A;
+  /* quiet text, tinted from the surface it sits on */
+  --muted: #C9DAF3;
+  --on-red-muted: #FFE1D2;
+  --ok: #1FA971;
+  --on-ok: #041B10;
+  --near: #FFC33A;
+  --on-near: #2A1C00;
+  --miss: #7E9AC6;
+  --on-miss: #0A1730;
+  /* a key that has been tried and missed sinks into the stage so the live keys stand out */
+  --key-miss: #1B4680;
+  --on-key-miss: #A9C2E6;
+  --display: 'Bowlby One', 'Arial Black', sans-serif;
   --body: 'Rubik', 'Helvetica Neue', Arial, sans-serif;
-  /* the tile and key face: a Franklin, bold, the word-grid voice */
-  --tile: 'Libre Franklin', 'Franklin Gothic Medium', 'Helvetica Neue', Arial, sans-serif;
+  --lift: 0 12px 18px -8px var(--shade);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
   --reveal-stagger: 250ms;
   --reveal-flip: 450ms;
-  --radius: 14px;
-  --tile-radius: 8px;
+  --radius: 16px;
+  --tile-radius: 7px;
   color-scheme: dark;
 }
-* { box-sizing: border-box; }
-html, body { height: 100%; }
-body { background: var(--ground); color: var(--text); font-family: var(--body); margin: 0; font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
-::selection { background: var(--accent); color: var(--on-accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button { font: inherit; color: inherit; cursor: pointer; }
-input { font: inherit; color: inherit; }

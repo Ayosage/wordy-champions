@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, SELF } from 'cloudflare:test'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createRoom, Seat } from './ws'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -51,6 +51,28 @@ describe('bots stay out of a room that did not ask for them', () => {
     const lobby = (await env.MATCH.getByName('GRD3').lobby())!
     expect(lobby.botCount).toBe(0)
     expect(lobby.seats).toEqual(['seat-0', 'seat-1'])
+  })
+})
+
+describe('starting', () => {
+  it('a held seat does not count toward the two players a match needs', async () => {
+    await createRoom('GRD5', 2, 0)
+    const host = await Seat.open('GRD5')
+    await host.next('welcome')
+    const guest = await Seat.open('GRD5')
+    await guest.next('welcome')
+    guest.drop()
+    await wait(40)
+    host.send({ t: 'start' })
+    expect((await host.next('error')).code).toBe('NEED_PLAYERS')
+  })
+  it('messages the house rules answer count toward the flood limit', async () => {
+    await createRoom('GRD6', 4, 0)
+    const host = await Seat.open('GRD6')
+    await host.next('welcome')
+    for (let i = 0; i < 200; i++) host.send({ t: 'configure', players: 4, bots: 2 })
+    // the close is a round trip: wait for it, however busy the machine is
+    await vi.waitFor(() => expect(host.closed).toBe(true), 5_000)
   })
 })
 

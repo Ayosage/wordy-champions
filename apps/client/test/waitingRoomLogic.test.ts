@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { humanTarget, inviteLink, maxBots, seatLabel, startPlan, tableSummary } from '../src/ui/waitingRoomLogic'
+import { humanTarget, inviteLink, maxBots, seatLabel, startCount, startPlan, tableSummary } from '../src/ui/waitingRoomLogic'
 
 describe('inviteLink', () => {
   it('is the ?join= deep link App.tsx accepts', () => {
@@ -57,5 +57,18 @@ describe('seatLabel', () => {
     expect(seatLabel(['Ayo', ''], 0)).toBe('Ayo')
     expect(seatLabel(['Ayo', ''], 1)).toBe('Player 2')
     expect(seatLabel([], 3)).toBe('Player 4')
+  })
+})
+
+describe('a player who is away', () => {
+  it('does not count toward the two a match needs', () => {
+    expect(startPlan({ isHost: true, seated: 2, present: 1, targetPlayers: 2, botCount: 0 })).toEqual({ kind: 'wait', need: 1 })
+  })
+})
+
+describe('startCount', () => {
+  it('counts the bots that fill the table, but never an open seat that will be dropped', () => {
+    expect(startCount(1, { kind: 'ready', fill: 3 })).toBe(4)
+    expect(startCount(2, { kind: 'ready', fill: 0 })).toBe(2)
   })
 })
