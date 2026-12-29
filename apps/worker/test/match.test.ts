@@ -1,4 +1,4 @@
-import { env, runDurableObjectAlarm, SELF } from 'cloudflare:test'
+import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
 import { createRoom, openHost, Seat } from './ws'
 import type { WordyView } from '@wordy/rules'
@@ -35,7 +35,7 @@ describe('a Wordy match on the engine', () => {
 
   it('a player who leaves ends the round for the ones who are done; a lost connection does not', async () => {
     for (const [code, how] of [['WRL1', 'close'], ['WRL2', 'drop']] as const) {
-      await createRoom(code, 2, 0, { rounds: 2, interludeMs: 10_000 })
+      await createRoom(code, 2, 0, { rounds: 2, interludeMs: 10_000, pilotDelayMs: 5_000 })
       const a = await Seat.open(code)
       await a.next('welcome')
       const b = await Seat.open(code)
@@ -50,6 +50,50 @@ describe('a Wordy match on the engine', () => {
       await wait(60)
       expect(view(a.latestSnapshot()!).phase).toBe(how === 'close' ? 'interlude' : 'round')
     }
+  })
+
+  it('stops waiting for someone whose connection stays gone', async () => {
+    await createRoom('WRL3', 2, 0, { rounds: 2, interludeMs: 10_000, pilotDelayMs: 80 })
+    const a = await Seat.open('WRL3')
+    await a.next('welcome')
+    const b = await Seat.open('WRL3')
+    await b.next('welcome')
+    b.send({ t: 'ready', ready: true })
+    await wait(20)
+    a.send({ t: 'start' })
+    await a.next('snapshot')
+    for (const word of ['crane', 'slate', 'brick', 'gumbo', 'lymph', 'dwarf']) a.send({ t: 'intent', intent: { type: 'guess', word } })
+    await wait(40)
+    b.drop()
+    await wait(200)
+    expect(view(a.latestSnapshot()!).phase).toBe('interlude')
+    // a client cannot say it for anybody
+    a.send({ t: 'intent', intent: { type: 'away' } })
+    expect((await a.next('error')).code).toBe('BAD_MESSAGE')
+  })
+
+  it('tells the others when somebody who was away is back in the round, and times each person from when they went', async () => {
+    await createRoom('WRL4', 3, 0, { rounds: 2, pilotDelayMs: 60 })
+    const seats = [], tokens: string[] = []
+    for (let i = 0; i < 3; i++) { const s = await Seat.open('WRL4'); tokens.push((await s.next('welcome')).token); seats.push(s) }
+    const [a, b, c] = seats
+    for (const s of [b!, c!]) s.send({ t: 'ready', ready: true })
+    await wait(20)
+    a!.send({ t: 'start' })
+    await c!.next('snapshot')
+    b!.drop()
+    await wait(200)
+    expect(view(c!.latestSnapshot()!).round!.boards[1]!.failed).toBe(true)
+    await (await Seat.open('WRL4', { token: tokens[1] })).next('welcome')
+    await wait(40)
+    expect(view(c!.latestSnapshot()!).round!.boards[1]!.failed).toBe(false)
+    const order = await runInDurableObject(env.MATCH.getByName('WRL4'), (o, ctx) => {
+      ctx.storage.sql.exec('UPDATE seats SET connected = 0 WHERE seat < 2')
+      const inner = o as unknown as { setMeta(v: Record<string, unknown>): void; loadState(): unknown; nextDrivenSeat(s: unknown): unknown }
+      inner.setMeta({ 'droppedAt:0': 2000, 'droppedAt:1': 1000 })
+      return inner.nextDrivenSeat(inner.loadState())
+    })
+    expect(order).toEqual({ seat: 1, kind: 'pilot' })
   })
 
   it('the round cap fails unfinished boards and, on the last round, ends the match', async () => {
