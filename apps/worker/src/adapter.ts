@@ -18,7 +18,10 @@ import {
 } from '@wordy/rules'
 
 /** `round` and `n` say which row the guess was typed for, so a copy that arrives twice cannot use a second row. */
-export type WordyIntent = { type: 'guess'; word: string; round?: number; n?: number }
+export type WordyIntent =
+  | { type: 'guess'; word: string; round?: number; n?: number }
+  /** Only the server says this, for someone whose connection has been gone a while. */
+  | { type: 'away' }
 
 export type WordyView = RulesView & { now: number }
 
@@ -35,6 +38,7 @@ export const wordyAdapter: GameAdapter<WordyState, WordyIntent, WordyView, Wordy
     return createMatch(opts.playerCount, opts.seed, opts.now, rng, knobs)
   },
   apply(state, intent, _rng, now) {
+    if (intent.type === 'away') return playerLeft(state, intent.player, now)
     const stale =
       (intent.round !== undefined && intent.round !== state.round?.index) ||
       (intent.n !== undefined && intent.n !== state.round?.boards[intent.player]?.guesses.length)
@@ -48,16 +52,19 @@ export const wordyAdapter: GameAdapter<WordyState, WordyIntent, WordyView, Wordy
   returned: playerReturned,
   // the server's clock travels with the view: a player's own clock can be minutes out
   view: (state, seat) => ({ ...viewFor(state, seat), now: Date.now() }),
-  events: (before, intent, after) => guessEvents(before, after, intent.player),
+  events: (before, intent, after) => (intent.type === 'away' ? expireEvents(before, after) : guessEvents(before, after, intent.player)),
   redactEvent: (e) => e,
   drive(state, seat, kind, rng, memory) {
-    // Pilots (disconnected humans) do nothing: the round cap handles them. Bots (test only) solve.
-    if (kind !== 'bot' || state.phase !== 'round' || !state.round) return { intent: null, memory }
+    // Nobody waits out the clock for a person who stays away. Bots (test only) solve.
+    if (kind === 'pilot') return { intent: state.phase === 'ended' || state.gone?.includes(seat) ? null : { type: 'away', player: seat }, memory }
+    if ( state.phase !== 'round' || !state.round) return { intent: null, memory }
     const board = state.round.boards[seat]
     if (!board || board.solvedAt !== null || board.failed) return { intent: null, memory }
     return { intent: { type: 'guess', word: solverGuess(board.guesses, rng), player: seat }, memory }
   },
   driveDelayMs: () => 1500,
+  // long enough to unlock a phone or reload the page
+  pilotGraceMs: 30_000,
   offerWindow: () => ({ open: false, everyoneAnswered: false }),
   offerWindowMs: 0,
   isEnded: (state) => state.phase === 'ended',

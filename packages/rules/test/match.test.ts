@@ -152,10 +152,15 @@ describe('a player who leaves for good', () => {
     expect(s.round!.boards[1]!.failed).toBe(true)
     expect(applyGuess(s, 0, answerOf(s), T0 + 210)).toMatchObject({ phase: 'ended', winner: 0 })
   })
-  it('plays again from the next round if they come back', () => {
-    let s = playerLeft(fresh(2), 1, T0 + 6)
-    s = playerReturned(s, 1)
-    expect(s.round!.boards[1]!.failed).toBe(true)
+  it('gets the board back if they return before the round is over, but not one they used up', () => {
+    let s = fresh(3)
+    for (const word of ['crane', 'slate', 'brick', 'gumbo', 'lymph', 'dwarf']) s = applyGuess(s, 2, word, T0 + 5) as WordyState
+    for (const seat of [1, 2]) s = playerReturned(playerLeft(s, seat, T0 + 6), seat)
+    expect([1, 2].map((i) => s.round!.boards[i]!.failed)).toEqual([false, true])
+    expect(applyGuess(s, 1, answerOf(s), T0 + 7)).not.toHaveProperty('code')
+  })
+  it('plays the next round if they come back', () => {
+    let s = playerReturned(playerLeft(fresh(2), 1, T0 + 6), 1)
     s = expire(expire(s, T0 + 1000, rng(1)), T0 + 1200, rng(1))
     expect(s.round!.boards[1]!.failed).toBe(false)
   })

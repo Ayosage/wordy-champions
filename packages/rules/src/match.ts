@@ -64,7 +64,7 @@ export interface WordyState {
   answers: string[]
   /** null while playing, and for a match where nobody scored */
   winner: number | null
-  /** Seats whose player pressed Leave. Rooms made before this rule have none. */
+  /** Seats whose player pressed Leave, or has been away a while. Rooms made before this rule have none. */
   gone?: readonly number[]
 }
 export interface WordyKnobs {
@@ -171,7 +171,7 @@ export function applyGuess(state: WordyState, seat: number, raw: string, now: nu
   return everyoneDone ? endRound(withGuess, now) : withGuess
 }
 
-/** Someone left for good: their board fails now and in later rounds, so nobody waits for it. */
+/** Someone left, or stayed away: their board fails now and in later rounds, so nobody waits for it. */
 export function playerLeft(state: WordyState, seat: number, now: number): WordyState {
   const gone = [...new Set([...(state.gone ?? []), seat])]
   const next = { ...state, gone }
@@ -183,9 +183,13 @@ export function playerLeft(state: WordyState, seat: number, now: number): WordyS
   return gone.length < state.players && Object.values(boards).every(boardDone) ? endRound(waiting, now) : waiting
 }
 
-/** They came back: they are in again from the next round. */
+/** They came back: a board that failed only because they were away is theirs again while the round lasts. */
 export function playerReturned(state: WordyState, seat: number): WordyState {
-  return state.gone?.includes(seat) ? { ...state, gone: state.gone.filter((s) => s !== seat) } : state
+  if (!state.gone?.includes(seat)) return state
+  const next = { ...state, gone: state.gone.filter((s) => s !== seat) }
+  const board = state.round?.boards[seat]
+  if (!state.round || !board?.failed || board.guesses.length >= 6) return next
+  return { ...next, round: { ...state.round, boards: { ...state.round.boards, [seat]: { ...board, failed: false } } } }
 }
 
 function viewBoard(b: Board, reveal: boolean, startedAt: number): ViewBoard {
