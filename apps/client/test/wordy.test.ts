@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWordyStore } from '../src/store'
-import { tokenStorage } from '../src/net/tokenStorage'
+import { linkStorage, tokenStorage } from '../src/net/tokenStorage'
 import { configureLobby, createWordyMatch, describeJoinError, joinWordyMatch, launchName, reconnectWordy, rejoinMatch, sendGuess, startMatch } from '../src/net/wordy'
 import { FakeWs } from './fakeWs'
 
@@ -181,6 +181,49 @@ describe('coming back to a room', () => {
   it('the invite link still works when the old seat is gone', async () => {
     tokenStorage.setFor('ROOM1', 'old')
     refuseTokens()
+    await joinWordyMatch('ROOM1')
+    expect(tokenStorage.getFor('ROOM1')).toBe('tok-2')
+  })
+  it('a new seat after a long time away is still the same person', async () => {
+    linkStorage.setFor('ROOM1', { seatToken: 'st_ana', displayName: 'Ana' })
+    tokenStorage.setFor('ROOM1', 'old')
+    stubFetch({ 'GET /matches/ROOM1': () => Response.json(lobby()) })
+    refuseTokens()
+    expect(await reconnectWordy({ attempts: 1 })).toBe(true)
+    expect(FakeWs.last.sentMessages()[0]).toEqual({ t: 'hello', seatToken: 'st_ana', displayName: 'Ana' })
+  })
+  it('somebody the host removed while they were away is told so, and does not sit down again', async () => {
+    tokenStorage.setFor('ROOM1', 'old')
+    stubFetch({ 'GET /matches/ROOM1': () => Response.json(lobby()) })
+    FakeWs.script = (ws) => {
+      ws.open()
+      ws.receive({ t: 'error', code: 'REMOVED', message: 'The host removed you from the room.' })
+    }
+    await rejoinMatch()
+    expect(FakeWs.instances).toHaveLength(1)
+    expect(useWordyStore.getState().toast).toBe('The host removed you from the room.')
+    expect(tokenStorage.getAny()).toBeNull()
+  })
+  it('a tab closed for a newer one says so and stays closed', async () => {
+    tokenStorage.setFor('ROOM1', 'tok-1')
+    stubFetch({ 'GET /matches/ROOM1': () => Response.json(lobby()) })
+    welcomeAll(0)
+    await joinWordyMatch('ROOM1')
+    const before = FakeWs.instances.length
+    FakeWs.last.receive({ t: 'lobby', ...lobby() })
+    FakeWs.last.close(4000)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(FakeWs.instances).toHaveLength(before)
+    expect(useWordyStore.getState().toast).toBe('This game is open in another tab.')
+  })
+  it('somebody removed can join again on purpose', async () => {
+    tokenStorage.setFor('ROOM1', 'old')
+    stubFetch({ 'GET /matches/ROOM1': () => Response.json(lobby()) })
+    FakeWs.script = (ws) => {
+      ws.open()
+      const hello = ws.sentMessages()[0] as { token?: string }
+      ws.receive(hello.token ? { t: 'error', code: 'REMOVED', message: 'x' } : { t: 'welcome', seat: 1, token: 'tok-2' })
+    }
     await joinWordyMatch('ROOM1')
     expect(tokenStorage.getFor('ROOM1')).toBe('tok-2')
   })

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { configureLobby, leaveMatch, startMatch } from '../net/wordy'
+import { configureLobby, leaveMatch, removePlayer, setReady, startMatch } from '../net/wordy'
 import { useWordyStore } from '../store'
+import { BackToHub } from './BackToHub'
+import { HowToPlay } from './HowToPlay'
 import { BOT_COUNTS, PLAYER_COUNTS, Segmented } from './Segmented'
 import { Tiles } from './Tiles'
-import { humanTarget, inviteLink, maxBots, seatLabel, startCount, startPlan, tableSummary } from './waitingRoomLogic'
+import { humanTarget, inviteLink, maxBots, notReady, seatLabel, startCount, startPlan, tableSummary, waitingFor } from './waitingRoomLogic'
 
 function useCopy(): [string | null, (what: string, text: string) => void] {
   const [copied, setCopied] = useState<string | null>(null)
@@ -28,6 +30,7 @@ export function WaitingRoom() {
   const targetPlayers = useWordyStore((s) => s.targetPlayers)
   const botCount = useWordyStore((s) => s.botCount)
   const seatNames = useWordyStore((s) => s.seatNames)
+  const people = useWordyStore((s) => s.people)
   const toast = useWordyStore((s) => s.toast)
   const toastSeq = useWordyStore((s) => s.toastSeq)
   const [copied, copy] = useCopy()
@@ -52,9 +55,12 @@ export function WaitingRoom() {
   const here = seated + botCount
   const open = Math.max(0, humans - seated)
   const playing = startCount(seated, start)
+  const slow = notReady(people, connected)
+  const ready = seat !== null && !!people?.[seat]?.ready
 
   return (
     <main className="screen waiting">
+      <BackToHub leave={leaveMatch} />
       <h1 className="wordmark small-mark"><em>Wordy</em> Champions</h1>
       <section className="invite" aria-label="Invite">
         <Tiles word={code} label="Match code" testId="join-code" />
@@ -62,13 +68,16 @@ export function WaitingRoom() {
           <button type="button" className="btn quiet" data-testid="copy-code" onClick={() => copy('code', code)}>{copied === 'code' ? 'Copied' : 'Copy code'}</button>
           <button type="button" className="btn quiet" data-testid="copy-link" onClick={() => copy('link', inviteLink(origin, code))}>{copied === 'link' ? 'Copied' : 'Copy invite link'}</button>
         </div>
-        <p>Send the code or the link to your friends. The match starts when {isHost ? 'you press Start' : 'the host presses Start'}. {botCount > 0 ? 'Bots take the open seats.' : 'Open seats are dropped.'}</p>
+        <p>Send the code or the link to your friends. The match starts when everyone is ready and {isHost ? 'you press Start' : 'the host presses Start'}. {botCount > 0 ? 'Bots take the open seats.' : 'Open seats are dropped.'}</p>
       </section>
       <ul className="seats" aria-label="seats">
         {seats.map((_, i) => (
           <li className={`seat${i === seat ? ' me' : ''}${connected[i] ? '' : ' away'}`} key={i}>
             <span className="who" dir="auto">{seatLabel(seatNames, i)}</span>
-            <span className="note">{!connected[i] ? 'Reconnecting' : i === 0 ? 'Host' : 'Ready'}{i === seat ? ' (you)' : ''}</span>
+            <span className="note">{!connected[i] ? 'Reconnecting' : i === 0 ? 'Host' : !people ? 'Here' : people[i]?.ready ? 'Ready' : 'Not ready'}{i === seat ? ' (you)' : ''}</span>
+            {isHost && i !== seat && people?.[i] && (
+              <button type="button" className="remove" aria-label={`Remove ${seatLabel(seatNames, i)}`} onClick={() => removePlayer(people[i]!.id)}>Remove</button>
+            )}
           </li>
         ))}
         {Array.from({ length: botCount }, (_, i) => (
@@ -78,6 +87,7 @@ export function WaitingRoom() {
           <li className="seat empty" key={`empty-${i}`}><span className="who">Open seat</span></li>
         ))}
       </ul>
+      <HowToPlay />
       <div className="wr-foot">
         <div className="wr-status" role="status" aria-live="polite" data-testid="status">
           {open === 0 && present === seated ? 'Everyone is here' : 'Waiting for players'} ({here}/{targetPlayers ?? '?'})
@@ -95,8 +105,8 @@ export function WaitingRoom() {
               </fieldset>
             )}
             {start.kind === 'ready' && (
-              <button type="button" className="btn primary" data-testid="start-now" onClick={startMatch}>
-                Start with {playing} {playing === 1 ? 'player' : 'players'}
+              <button type="button" className="btn primary" data-testid="start-now" disabled={slow.length > 0} onClick={startMatch}>
+                {slow.length > 0 ? waitingFor(slow, seatNames) : `Start with ${playing} ${playing === 1 ? 'player' : 'players'}`}
               </button>
             )}
             {start.kind === 'wait' && (
@@ -106,7 +116,14 @@ export function WaitingRoom() {
             )}
           </>
         ) : (
-          <p data-testid="table-summary">Table: {tableSummary(table, botCount)}. The host can change it before the match starts.</p>
+          <>
+            {people && (
+              <button type="button" className={ready ? 'btn quiet' : 'btn primary'} data-testid="ready" onClick={() => setReady(!ready)}>
+                {ready ? "I'm not ready" : "I'm ready"}
+              </button>
+            )}
+            <p data-testid="table-summary">Table: {tableSummary(table, botCount)}. The host can change it before the match starts.</p>
+          </>
         )}
         {toast && <p className="error" role="alert" data-testid="wr-error">{toast}</p>}
         <button type="button" className="btn link" data-testid="leave-match" onClick={leaveMatch}>Leave match</button>

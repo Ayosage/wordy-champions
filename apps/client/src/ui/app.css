@@ -52,6 +52,15 @@ p { margin: 0; text-wrap: pretty; }
 .lobby-legal a { padding-block: 6px; color: inherit; font-size: 15px; text-underline-offset: 3px; }
 .lobby-name p { margin-top: 14px; font-size: 17px; max-width: 38ch; }
 
+/* the way back to brandon.party: top left of the start screen and the waiting room */
+.back-to-hub { align-self: flex-start; justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 12px; background: var(--well); color: var(--cream); font-size: 16px; font-weight: 700; text-decoration: none; transition: transform 120ms var(--ease-out), background-color 160ms var(--ease-out); }
+.back-to-hub svg { width: 18px; height: 18px; fill: currentColor; }
+.back-to-hub:active { transform: scale(0.97); }
+.lobby .back-to-hub { margin-bottom: auto; }
+.lobby > :last-child { margin-bottom: auto; }
+.how h2 { margin: 0 0 6px; font-size: 17px; }
+.how ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; color: var(--muted); font-size: 16px; }
+
 /* a word set in tiles: the match code, the answer */
 .tiles { display: flex; justify-content: center; gap: 7px; }
 .tiles span { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 9px; background: var(--cream); color: var(--ink); font-family: var(--display); font-size: 36px; line-height: 1; box-shadow: 0 8px 12px -6px var(--shade); }
@@ -67,6 +76,9 @@ p { margin: 0; text-wrap: pretty; }
 .seat { min-width: 0; min-height: 58px; padding: 8px 14px; display: flex; flex-direction: column; justify-content: center; border-radius: 12px 12px 4px 4px; background: var(--red); box-shadow: var(--lift); animation: light 320ms var(--ease-out); }
 .seat .who { font-weight: 700; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .seat .note { font-size: 14px; color: var(--cream); }
+.seat .remove { align-self: flex-start; min-height: 44px; margin: 4px 0 -4px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--red-deep); font-size: 15px; font-weight: 700; transition: transform 120ms var(--ease-out); }
+.seat .remove:active { transform: scale(0.97); }
+.seat.away .remove { background: var(--well); }
 .seat.away { background: var(--key-miss); }
 .seat.away .note { color: var(--muted); }
 .seat.empty { background: var(--well); box-shadow: none; animation: none; }
@@ -210,7 +222,7 @@ p { margin: 0; text-wrap: pretty; }
 
 @media (hover: hover) and (pointer: fine) {
   .btn.primary:hover:not(:disabled), .join-row .btn:hover:not(:disabled) { background: var(--gold-hi); }
-  .btn.quiet:hover { background: var(--shade); }
+  .btn.quiet:hover, .back-to-hub:hover { background: var(--shade); }
   .btn.link:hover { color: var(--cream); }
   .seg-btn:hover:not(:disabled):not(.selected) { background: var(--shade); }
   .panel .seg-btn:hover:not(:disabled):not(.selected) { background: #841A10; }
@@ -220,6 +232,12 @@ p { margin: 0; text-wrap: pretty; }
 @media (min-width: 900px) {
   .lobby { max-width: 1160px; padding-inline: 40px; display: grid; grid-template-columns: 1fr 400px; align-content: center; align-items: center; gap: 56px; }
   .lobby .wordmark { font-size: clamp(56px, 6vw, 76px); }
+  .back-to-hub, .lobby .back-to-hub { position: absolute; top: 24px; left: max(40px, calc(50vw - 540px)); margin: 0; }
+  .lobby > :last-child { margin-bottom: 0; }
+  /* below the controls, so a short window still shows Start */
+  .how { order: 1; width: min(720px, 100%); margin-inline: auto; }
+  .how ul { grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .seat .remove { align-self: center; }
   .lobby-name p { font-size: 20px; margin-top: 22px; }
   .panel { padding: 28px; gap: 20px; }
 
@@ -311,5 +329,5 @@ p { margin: 0; text-wrap: pretty; }
   .tile.reveal { transition: background-color 180ms var(--ease-out); }
   .confetti { display: none; }
   .btn, .seg-btn, .key { transition: background-color 160ms var(--ease-out); }
-  .btn:active:not(:disabled), .seg-btn:active:not(:disabled), .key:active { transform: none; }
+  .btn:active:not(:disabled), .seg-btn:active:not(:disabled), .key:active, .back-to-hub:active, .seat .remove:active { transform: none; }
 }

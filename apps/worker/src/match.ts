@@ -31,8 +31,10 @@ export class WordyMatch extends createMatchObject(wordyAdapter) {
   }
 
   override handleStart(seat: number): void {
-    const lobby = this.lobby()
-    if (seat !== 0 || lobby?.phase !== 'waiting' || this.botsAllowed()) return super.handleStart(seat)
+    if (seat !== 0 || this.lobby()?.phase !== 'waiting' || this.botsAllowed()) return super.handleStart(seat)
+    // before the table shrinks: a refused Start must leave it as it was. It also notices who has really gone, so count after it.
+    if (this.refuseUnready()) return
+    const lobby = this.lobby()!
     // a seat held for someone who is reconnecting is not a player yet
     if (lobby.connected.filter(Boolean).length < MIN_HUMANS) {
       const message = `Wordy needs ${MIN_HUMANS} players. Send the code to someone and start when they are in.`

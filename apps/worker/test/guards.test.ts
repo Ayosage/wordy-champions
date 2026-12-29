@@ -30,6 +30,8 @@ describe('bots stay out of a room that did not ask for them', () => {
     await host.next('welcome')
     const guest = await Seat.open('GRD2')
     await guest.next('welcome')
+    guest.send({ t: 'ready', ready: true })
+    await wait(20)
     host.send({ t: 'start' })
     await host.next('snapshot')
     const lobby = (await env.MATCH.getByName('GRD2').lobby())!
@@ -44,6 +46,8 @@ describe('bots stay out of a room that did not ask for them', () => {
     await host.next('welcome')
     const guest = await Seat.open('GRD3')
     await guest.next('welcome')
+    guest.send({ t: 'ready', ready: true })
+    await wait(20)
     host.send({ t: 'configure', players: 4, bots: 2 })
     await host.next('lobby')
     host.send({ t: 'start' })
@@ -55,12 +59,24 @@ describe('bots stay out of a room that did not ask for them', () => {
 })
 
 describe('starting', () => {
+  it('waits for everyone to be ready, and a refused Start leaves the table alone', async () => {
+    await createRoom('GRD7', 4, 0)
+    const host = await Seat.open('GRD7')
+    await host.next('welcome')
+    const theo = await Seat.open('GRD7', { displayName: 'Theo' })
+    await theo.next('welcome')
+    host.send({ t: 'start' })
+    expect(await host.next('error')).toMatchObject({ code: 'NOT_READY', message: 'Theo is not ready yet. Wait for them, or remove them.' })
+    expect(await env.MATCH.getByName('GRD7').lobby()).toMatchObject({ phase: 'waiting', targetPlayers: 4 })
+  })
   it('a held seat does not count toward the two players a match needs', async () => {
     await createRoom('GRD5', 2, 0)
     const host = await Seat.open('GRD5')
     await host.next('welcome')
     const guest = await Seat.open('GRD5')
     await guest.next('welcome')
+    guest.send({ t: 'ready', ready: true })
+    await wait(20)
     guest.drop()
     await wait(40)
     host.send({ t: 'start' })

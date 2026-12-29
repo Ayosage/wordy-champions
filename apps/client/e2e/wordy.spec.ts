@@ -15,6 +15,8 @@ test('two browsers play a one-round match to the final standings', async ({ brow
   await guest.getByTestId('join-input').fill(code)
   await guest.getByTestId('join-button').click()
   await expect(host.getByTestId('status')).toHaveText(/\(2\/2\)/)
+  await expect(host.getByTestId('start-now')).toBeDisabled()
+  await guest.getByTestId('ready').click()
   await host.getByTestId('start-now').click()
 
   await expect(host.getByTestId('round-label')).toHaveText(/Round 1 \/ 1/)
