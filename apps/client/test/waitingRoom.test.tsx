@@ -6,7 +6,7 @@ import { useWordyStore } from '../src/store'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const net = vi.hoisted(() => ({ configureLobby: vi.fn(), startMatch: vi.fn(), leaveMatch: vi.fn() }))
+const net = vi.hoisted(() => ({ configureLobby: vi.fn(), startMatch: vi.fn(), leaveMatch: vi.fn(), setReady: vi.fn(), removePlayer: vi.fn() }))
 vi.mock('../src/net/wordy', () => net)
 
 import { WaitingRoom } from '../src/ui/WaitingRoom'
@@ -64,7 +64,7 @@ describe('WaitingRoom', () => {
     const html = render(<WaitingRoom />)
     expect(html).toContain('data-testid="players-4"')
     expect(html).toContain('Start with 2 players')
-    expect(html).toContain('The match starts when you press Start')
+    expect(html).toContain('The match starts when everyone is ready and you press Start')
     expect(html).not.toContain('data-testid="table-summary"')
   })
   it('a host with nobody else here sees a disabled Start that names what is missing', () => {
@@ -91,6 +91,46 @@ describe('WaitingRoom', () => {
     expect(html).toContain('4 players')
     expect(html).not.toContain('data-testid="players-4"')
     expect(html).not.toContain('data-testid="start-now"')
-    expect(html).toContain('when the host presses Start')
+    expect(html).toContain('when everyone is ready and the host presses Start')
+  })
+  it('Start waits for everyone who is here, by name, and the host can remove them', () => {
+    seed({ seats: 3, target: 4, bots: 0, seat: 0, names: ['Ana', 'Theo', 'Bea'] })
+    useWordyStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: true }, { id: 'b', ready: false }])
+    const m = mount(<WaitingRoom />)
+    const start = m.host.querySelector<HTMLButtonElement>('[data-testid="start-now"]')!
+    expect([start.disabled, start.textContent]).toEqual([true, 'Waiting for Bea'])
+    expect([...m.host.querySelectorAll('.seat .remove')].map((b) => b.getAttribute('aria-label'))).toEqual(['Remove Theo', 'Remove Bea'])
+    act(() => m.host.querySelectorAll<HTMLButtonElement>('.seat .remove')[1]!.click())
+    expect(net.removePlayer).toHaveBeenCalledWith('b')
+    act(() => useWordyStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: true }, { id: 'b', ready: true }]))
+    expect([start.disabled, start.textContent]).toEqual([false, 'Start with 3 players'])
+    act(() => m.root.unmount())
+    m.host.remove()
+  })
+  it('a guest presses Ready, can take it back, and cannot remove anyone', () => {
+    seed({ seats: 2, target: 4, bots: 0, seat: 1 })
+    useWordyStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: false }])
+    const m = mount(<WaitingRoom />)
+    m.click('ready')
+    expect(net.setReady).toHaveBeenLastCalledWith(true)
+    act(() => useWordyStore.getState().setPeople([{ id: 'a', ready: false }, { id: 't', ready: true }]))
+    expect(m.host.querySelector('[data-testid="ready"]')!.textContent).toBe("I'm not ready")
+    m.click('ready')
+    expect(net.setReady).toHaveBeenLastCalledWith(false)
+    expect(m.host.querySelector('.remove')).toBeNull()
+    act(() => m.root.unmount())
+    m.host.remove()
+  })
+  it('has the rules, and a way back to the hub that gives up the seat', () => {
+    seed({ seats: 1, target: 4, bots: 0, seat: 0 })
+    const m = mount(<WaitingRoom />)
+    expect(m.host.textContent).toContain('Yellow: right letter, wrong place.')
+    const back = m.host.querySelector<HTMLAnchorElement>('.back-to-hub')!
+    expect(back.href).toBe('https://brandon.party/')
+    back.addEventListener('click', (e) => e.preventDefault())
+    act(() => back.click())
+    expect(net.leaveMatch).toHaveBeenCalledTimes(1)
+    act(() => m.root.unmount())
+    m.host.remove()
   })
 })

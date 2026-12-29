@@ -15,6 +15,8 @@ interface WordyStore {
   seats: string[]
   connected: boolean[]
   seatNames: string[]
+  /** Who is ready, seat by seat; null until the server says. */
+  people: { id: string; ready: boolean }[] | null
   targetPlayers: number | null
   botCount: number
   toast: string | null
@@ -33,6 +35,7 @@ interface WordyStore {
   setJoined(roomId: string): void
   setSeat(seat: number): void
   setLobby(seats: string[], connected: boolean[], targetPlayers: number, botCount: number, seatNames?: string[]): void
+  setPeople(people: { id: string; ready: boolean }[]): void
   ingestSnapshot(seq: number, view: WordyView): void
   setToast(message: string | null): void
   ruleError(message: string): void
@@ -52,6 +55,7 @@ const INITIAL = {
   seats: [] as string[],
   connected: [] as boolean[],
   seatNames: [] as string[],
+  people: null as WordyStore['people'],
   targetPlayers: null as number | null,
   botCount: 0,
   toast: null as string | null,
@@ -71,6 +75,7 @@ export const useWordyStore = create<WordyStore>((set, get) => ({
     set({ roomId, status: 'waiting', seq: -1, sending: false, ...(roomId === get().roomId ? {} : { view: null, draft: '', ended: null, toast: null }) }),
   setSeat: (seat) => set({ seat }),
   setLobby: (seats, connected, targetPlayers, botCount, seatNames = []) => set({ seats, connected, targetPlayers, botCount, seatNames }),
+  setPeople: (people) => set({ people }),
   ingestSnapshot: (seq, view) => {
     const { view: prev, seat, draft } = get()
     if (prev !== null && seq <= get().seq) return

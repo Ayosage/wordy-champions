@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createWordyMatch, describeJoinError, hasSavedMatch, joinWordyMatch, rejoinMatch } from '../net/wordy'
 import { useWordyStore } from '../store'
+import { BackToHub } from './BackToHub'
 import { BOT_COUNTS, PLAYER_COUNTS, Segmented } from './Segmented'
 
 /** `?bots=` in the URL is the developer's switch for the test-bot control; the Worker refuses bots anyway unless TEST_KNOBS=1. */
@@ -30,6 +31,7 @@ export function Lobby() {
   const shown = error ?? (status === 'error' ? toast : null)
   return (
     <main className="screen lobby">
+      <BackToHub />
       <div className="lobby-name">
         <h1 className="wordmark"><em>Wordy</em><br />Champions</h1>
         <p>Everyone gets the same five-letter word. Fewest guesses wins the round, and the fastest breaks a tie. Six rounds.</p>
